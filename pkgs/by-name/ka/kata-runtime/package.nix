@@ -4,9 +4,11 @@
   callPackage,
   cloud-hypervisor,
   fetchFromGitHub,
+  kata-kernel,
   lib,
   nix-update-script,
   qemu_kvm,
+  runCommand,
   stdenv,
   virtiofsd,
   yq-go,
@@ -17,9 +19,26 @@ let
 
   kata-images-all = callPackage ./kata-images.nix { inherit version; };
 
-  kata-images =
+  kata-images-upstream =
     kata-images-all.${stdenv.hostPlatform.system}
       or (throw "Unsupported system: ${stdenv.hostPlatform.system}");
+
+  # Upstream images with the kernel (and its variants) replaced by kata-kernel
+  kata-images =
+    runCommand "kata-images-${version}"
+      {
+        meta = kata-images-upstream.meta // {
+          sourceProvenance = [ ];
+        };
+      }
+      ''
+        mkdir -p $out/share
+        cp -rs ${kata-images-upstream}/share/kata-containers $out/share/kata-containers
+        chmod -R u+w $out/share/kata-containers
+        cd $out/share/kata-containers
+        rm -f vmlinu[xz]* config-* System.map-*
+        ln -s ${kata-kernel}/share/kata-containers/* .
+      '';
 
   qemuSystemBinary =
     {
